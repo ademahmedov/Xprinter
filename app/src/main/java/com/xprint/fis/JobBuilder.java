@@ -66,7 +66,7 @@ public final class JobBuilder {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         header(o, c);
         w(o, EscPos.ALIGN_CENTER);
-        w(o, EscPos.raster(bmp, c.widthDots(), c.threshold, c.dither));
+        w(o, EscPos.raster(bmp, c.widthDots(), c.threshold, c.dither || EscPos.looksLikePhoto(bmp)));
         footer(o, c);
         return o.toByteArray();
     }
@@ -86,7 +86,7 @@ public final class JobBuilder {
                     Matrix m = new Matrix();
                     m.setScale(scale, scale);
                     page.render(bmp, null, m, PdfRenderer.Page.RENDER_MODE_FOR_PRINT);
-                    w(body, EscPos.raster(bmp, width, c.threshold, c.dither));
+                    w(body, EscPos.raster(bmp, width, c.threshold, c.dither || EscPos.looksLikePhoto(bmp)));
                     bmp.recycle();
                 }
             }

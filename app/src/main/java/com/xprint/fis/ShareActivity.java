@@ -112,8 +112,13 @@ public class ShareActivity extends Activity {
         new Thread(() -> {
             String msg;
             try {
-                PrinterClient.send(c, job.build(c));
-                msg = "✔ Fiş gönderildi (" + c.name + ")";
+                long t0 = System.currentTimeMillis();
+                byte[] data = job.build(c);
+                long t1 = System.currentTimeMillis();
+                PrinterClient.send(c, data);
+                long t2 = System.currentTimeMillis();
+                msg = String.format(java.util.Locale.US, "✔ %s: hazırlama %.1f sn, gönderme %.1f sn (%d KB)",
+                        c.name, (t1 - t0) / 1000f, (t2 - t1) / 1000f, data.length / 1024);
             } catch (Exception e) {
                 msg = "✘ " + e.getMessage();
             }

@@ -38,7 +38,10 @@ public final class PrinterClient {
                 off += n;
             }
             o.flush();
-            try { Thread.sleep(300); } catch (InterruptedException ignored) { }
+            // Bağlantıyı düzgün kapat: Xprinter ağ kartı tek bağlantı kabul eder,
+            // yarım kalan bağlantı sonraki işi ~1 dk bekletebilir.
+            try { s.shutdownOutput(); } catch (IOException ignored) { }
+            try { Thread.sleep(150); } catch (InterruptedException ignored) { }
         } catch (IOException e) {
             throw new IOException("Yazıcıya bağlanılamadı (" + cfg.ip + ":" + cfg.port + "): " + e.getMessage(), e);
         }
@@ -72,6 +75,15 @@ public final class PrinterClient {
         } catch (IOException e) {
             return "✘ Bağlanılamadı: " + e.getMessage()
                     + "\n• Telefon ve yazıcı aynı ağda mı?\n• IP doğru mu? (FEED tuşuna basılı tutup yazıcıyı açınca test sayfasında IP yazar)";
+        }
+    }
+
+    /** 9100 portunu meşgul etmeden erişilebilirlik kontrolü (ICMP/echo). */
+    public static boolean ping(String ip, int timeoutMs) {
+        try {
+            return InetAddress.getByName(ip).isReachable(timeoutMs);
+        } catch (IOException e) {
+            return true; // emin değilsek "hazır" göster, işi engelleme
         }
     }
 

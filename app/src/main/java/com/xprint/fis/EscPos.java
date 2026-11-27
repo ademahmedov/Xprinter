@@ -139,23 +139,63 @@ public final class EscPos {
         int wb = (w + 7) / 8;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         final int band = 96;
-        for (int y0 = top; y0 <= bottom; y0 += band) {
-            int rows = Math.min(band, bottom - y0 + 1);
+        int y = top;
+        while (y <= bottom) {
+            // boş satır grubu → veri yerine kağıt besleme (ESC J n), çok daha hızlı
+            int blank = 0;
+            while (y + blank <= bottom && rowEmpty(black, w, y + blank)) blank++;
+            if (blank >= 4) {
+                int left = blank;
+                while (left > 0) {
+                    int n = Math.min(255, left);
+                    out.write(0x1B); out.write(0x4A); out.write(n);
+                    left -= n;
+                }
+                y += blank;
+                continue;
+            }
+            // dolu satırlar: sonraki uzun boşluğa kadar (en fazla 'band' satır)
+            int rows = 0, run = 0;
+            while (y + rows <= bottom && rows < band) {
+                if (rowEmpty(black, w, y + rows)) { run++; if (run >= 4) { rows -= run - 1; break; } }
+                else run = 0;
+                rows++;
+            }
+            if (rows <= 0) rows = 1;
             out.write(0x1D); out.write(0x76); out.write(0x30); out.write(0x00);
             out.write(wb & 0xFF); out.write((wb >> 8) & 0xFF);
             out.write(rows & 0xFF); out.write((rows >> 8) & 0xFF);
-            for (int y = y0; y < y0 + rows; y++) {
+            for (int yy = y; yy < y + rows; yy++) {
                 for (int bx = 0; bx < wb; bx++) {
                     int v = 0;
                     for (int bit = 0; bit < 8; bit++) {
                         int x = bx * 8 + bit;
-                        if (x < w && black[y * w + x]) v |= (0x80 >> bit);
+                        if (x < w && black[yy * w + x]) v |= (0x80 >> bit);
                     }
                     out.write(v);
                 }
             }
+            y += rows;
         }
         return out.toByteArray();
+    }
+
+    /** Fotoğraf mı? (ara gri tonların oranı yüksekse) — öyleyse dithering kullanılır. */
+    public static boolean looksLikePhoto(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        int step = Math.max(1, (int) Math.sqrt((double) w * h / 4000));
+        int mid = 0, total = 0;
+        for (int y = 0; y < h; y += step) {
+            for (int x = 0; x < w; x += step) {
+                int c = b.getPixel(x, y);
+                int a = (c >>> 24) & 0xFF;
+                int g = (((c >> 16) & 0xFF) * 299 + ((c >> 8) & 0xFF) * 587 + (c & 0xFF) * 114) / 1000;
+                g = 255 - ((255 - g) * a / 255);
+                if (g > 40 && g < 215) mid++;
+                total++;
+            }
+        }
+        return total > 0 && mid * 100 / total >= 20;
     }
 
     private static boolean rowEmpty(boolean[] black, int w, int y) {

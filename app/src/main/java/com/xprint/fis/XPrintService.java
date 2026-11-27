@@ -31,7 +31,6 @@ import java.util.concurrent.Executors;
 public class XPrintService extends PrintService {
 
     private final ExecutorService printExec = Executors.newSingleThreadExecutor();
-    private final ExecutorService checkExec = Executors.newCachedThreadPool();
     private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
@@ -65,10 +64,19 @@ public class XPrintService extends PrintService {
         printExec.execute(() -> {
             File tmp = new File(getCacheDir(), "job_" + System.currentTimeMillis() + ".pdf");
             try {
+                long t0 = System.currentTimeMillis();
                 copy(pfd, tmp);
                 byte[] data = JobBuilder.pdf(cfg, tmp, copies);
+                long t1 = System.currentTimeMillis();
                 PrinterClient.send(cfg, data);
-                main.post(() -> { if (!job.isCompleted()) job.complete(); });
+                long t2 = System.currentTimeMillis();
+                String info = String.format(java.util.Locale.US,
+                        "✔ %s: hazırlama %.1f sn, gönderme %.1f sn (%d KB)",
+                        cfg.name, (t1 - t0) / 1000f, (t2 - t1) / 1000f, data.length / 1024);
+                main.post(() -> {
+                    if (!job.isCompleted()) job.complete();
+                    android.widget.Toast.makeText(getApplicationContext(), info, android.widget.Toast.LENGTH_LONG).show();
+                });
             } catch (Exception e) {
                 String msg = e.getMessage() == null ? e.toString() : e.getMessage();
                 main.post(() -> { if (!job.isCompleted() && !job.isFailed()) job.fail(msg); });
@@ -139,17 +147,13 @@ public class XPrintService extends PrintService {
 
         @Override
         public void onStartPrinterStateTracking(PrinterId printerId) {
+            // Bilerek ağ kontrolü yapılmaz: Xprinter tek TCP bağlantı kabul eder,
+            // kontrol bağlantısı asıl yazdırma işini bekletiyordu.
             PrinterConfig c = new PrinterStore(XPrintService.this).get(printerId.getLocalId());
             if (c == null) return;
-            checkExec.execute(() -> {
-                boolean ok = PrinterClient.reachable(c.ip, c.port, 2500);
-                main.post(() -> {
-                    if (isDestroyed()) return;
-                    List<PrinterInfo> l = new ArrayList<>();
-                    l.add(buildInfo(printerId, c, ok ? PrinterInfo.STATUS_IDLE : PrinterInfo.STATUS_UNAVAILABLE));
-                    addPrinters(l);
-                });
-            });
+            List<PrinterInfo> l = new ArrayList<>();
+            l.add(buildInfo(printerId, c, PrinterInfo.STATUS_IDLE));
+            addPrinters(l);
         }
 
         @Override
