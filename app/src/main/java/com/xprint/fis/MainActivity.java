@@ -39,6 +39,10 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(Settings.ACTION_SETTINGS));
             }
         });
+        android.widget.CheckBox cbBg = findViewById(R.id.cbBackground);
+        cbBg.setChecked(KeepAliveService.isEnabled(this));
+        cbBg.setOnCheckedChangeListener((b, on) -> KeepAliveService.setEnabled(this, on));
+        KeepAliveService.start(this);
         findViewById(R.id.btnBattery).setOnClickListener(v -> {
             try {
                 Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
@@ -52,6 +56,21 @@ public class MainActivity extends Activity {
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
         }
+        findViewById(R.id.btnSpooler).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Eski yazıcı kayıtları")
+                .setMessage("Android, daha önce kullanılan yazıcıları kendi «Yazdırma Biriktiricisi» (Print Spooler) "
+                        + "uygulamasında saklar. Açılacak ekranda:\n\nDepolama → Verileri temizle\n\n"
+                        + "deyin. Sonra buraya dönün (yazıcılarınız silinmez).")
+                .setPositiveButton("Aç", (d, w) -> {
+                    try {
+                        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        i.setData(android.net.Uri.parse("package:com.android.printspooler"));
+                        startActivity(i);
+                    } catch (Exception e) {
+                        Toast.makeText(this, "Ayarlar → Uygulamalar → (sistem uygulamalarını göster) → Yazdırma Biriktiricisi", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Vazgeç", null).show());
         findViewById(R.id.btnAdd).setOnClickListener(v -> startActivity(new Intent(this, PrinterEditActivity.class)));
         findViewById(R.id.btnScan).setOnClickListener(v -> scan());
 

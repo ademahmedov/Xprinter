@@ -34,6 +34,17 @@ public class XPrintService extends PrintService {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        KeepAliveService.start(this);
+    }
+
+    @Override
+    protected void onConnected() {
+        KeepAliveService.start(this);
+    }
+
+    @Override
     protected PrinterDiscoverySession onCreatePrinterDiscoverySession() {
         return new Discovery();
     }
@@ -49,7 +60,7 @@ public class XPrintService extends PrintService {
         job.start();
 
         PrinterId pid = job.getInfo().getPrinterId();
-        PrinterConfig cfg = pid == null ? null : new PrinterStore(this).get(pid.getLocalId());
+        PrinterConfig cfg = pid == null ? null : new PrinterStore(this).findByKey(pid.getLocalId());
         if (cfg == null) {
             job.fail("Yazıcı ayarı bulunamadı. XPrint Fiş uygulamasını açıp yazıcıyı kontrol edin.");
             return;
@@ -91,7 +102,7 @@ public class XPrintService extends PrintService {
                 main.post(() -> { if (!job.isCompleted() && !job.isFailed()) job.fail(msg); });
             } finally {
                 if (wl.isHeld()) wl.release();
-                KeepAliveService.end();
+                KeepAliveService.end(XPrintService.this);
                 try { pfd.close(); } catch (IOException ignored) { }
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();
@@ -138,8 +149,10 @@ public class XPrintService extends PrintService {
             List<PrinterInfo> infos = new ArrayList<>();
             Set<String> ids = new HashSet<>();
             for (PrinterConfig c : cfgs) {
-                PrinterId id = generatePrinterId(c.id);
-                ids.add(c.id);
+                String key = PrinterStore.key(c);
+                if (ids.contains(key)) continue;
+                PrinterId id = generatePrinterId(key);
+                ids.add(key);
                 infos.add(buildInfo(id, c, PrinterInfo.STATUS_IDLE));
             }
             List<PrinterId> stale = new ArrayList<>();
@@ -160,7 +173,7 @@ public class XPrintService extends PrintService {
         public void onStartPrinterStateTracking(PrinterId printerId) {
             // Bilerek ağ kontrolü yapılmaz: Xprinter tek TCP bağlantı kabul eder,
             // kontrol bağlantısı asıl yazdırma işini bekletiyordu.
-            PrinterConfig c = new PrinterStore(XPrintService.this).get(printerId.getLocalId());
+            PrinterConfig c = new PrinterStore(XPrintService.this).findByKey(printerId.getLocalId());
             if (c == null) return;
             List<PrinterInfo> l = new ArrayList<>();
             l.add(buildInfo(printerId, c, PrinterInfo.STATUS_IDLE));

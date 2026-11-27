@@ -34,6 +34,17 @@ public class PrinterStore {
         return null;
     }
 
+    /** Android yazdırma sistemine verilen sabit kimlik: "ip:port" */
+    public static String key(PrinterConfig c) {
+        return c.ip.trim() + ":" + c.port;
+    }
+
+    public synchronized PrinterConfig findByKey(String key) {
+        if (key == null) return null;
+        for (PrinterConfig c : all()) if (key(c).equals(key)) return c;
+        return get(key); // eski sürümlerden kalan kimlikler
+    }
+
     public synchronized PrinterConfig findByName(String name) {
         if (name == null) return null;
         for (PrinterConfig c : all()) if (c.name.equalsIgnoreCase(name)) return c;

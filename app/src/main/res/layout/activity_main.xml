@@ -26,6 +26,12 @@
         android:layout_marginTop="8dp"
         android:text="Android yazdırma ayarlarını aç (servisi etkinleştir)" />
 
+    <CheckBox
+        android:id="@+id/cbBackground"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Arka planda hazır bekle (önerilir — galeri/PDF yazdırma programı açmadan çalışır; bildirimde «XPrint Fiş hazır» görünür)" />
+
     <Button
         android:id="@+id/btnBattery"
         android:layout_width="match_parent"
@@ -67,6 +73,12 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
+
+    <Button
+        android:id="@+id/btnSpooler"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Eski/silinmiş yazıcı kayıtlarını temizle" />
 
     <TextView
         android:id="@+id/empty"

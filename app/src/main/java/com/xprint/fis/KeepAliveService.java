@@ -3,6 +3,7 @@ package com.xprint.fis;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
@@ -15,40 +16,58 @@ import android.os.Looper;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Yazdırma sürerken programı "ön plan" durumuna alır. Böylece Android arka plandaki
- * programı dondurmaz / ağ erişimini kesmez ve fiş program açılmayı beklemeden çıkar.
+ * Programı arka planda "hazır" tutar (ön plan servisi). Android, ön plan servisi olan
+ * programı dondurmaz; böylece galeri/PDF vb. yazdırma istekleri anında işlenir.
  */
 public class KeepAliveService extends Service {
-    private static final String CHANNEL = "xprint_jobs";
+    private static final String CHANNEL = "xprint_ready";
+    private static final String PREFS = "xprint_prefs";
+    private static final String KEY_BG = "bg_ready";
     private static final AtomicInteger active = new AtomicInteger();
     private static volatile KeepAliveService instance;
     private static final Handler main = new Handler(Looper.getMainLooper());
 
-    /** İş başlarken çağrılır. Servis ön plana geçene kadar en fazla ~2 sn bekler (ana iş parçacığında çağırmayın). */
+    public static boolean isEnabled(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_BG, true);
+    }
+
+    public static void setEnabled(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_BG, on).apply();
+        if (on) start(c);
+        else main.post(() -> { KeepAliveService s = instance; if (s != null && active.get() == 0) s.shutdown(); });
+    }
+
+    /** Sürekli hazır beklemeyi başlatır (ayar açıksa). */
+    public static void start(Context ctx) {
+        if (!isEnabled(ctx) || instance != null) return;
+        Context app = ctx.getApplicationContext();
+        try {
+            app.startForegroundService(new Intent(app, KeepAliveService.class));
+        } catch (Exception ignored) { }
+    }
+
+    /** Yazdırma işi başlarken (arka plan iş parçacığından). */
     public static void begin(Context ctx) {
         active.incrementAndGet();
-        Context app = ctx.getApplicationContext();
         if (instance == null) {
+            Context app = ctx.getApplicationContext();
             try {
                 app.startForegroundService(new Intent(app, KeepAliveService.class));
             } catch (Exception ignored) {
-                // Android arka plandan başlatmaya izin vermediyse (pil kısıtlaması) yine de devam ederiz
                 return;
             }
-        }
-        for (int i = 0; i < 20 && instance == null; i++) {
-            try { Thread.sleep(100); } catch (InterruptedException e) { return; }
+            for (int i = 0; i < 20 && instance == null; i++) {
+                try { Thread.sleep(100); } catch (InterruptedException e) { return; }
+            }
         }
     }
 
-    /** İş bitince çağrılır; başka iş yoksa servis kapanır. */
-    public static void end() {
+    public static void end(Context ctx) {
         if (active.decrementAndGet() <= 0) {
             active.set(0);
-            main.post(() -> {
-                KeepAliveService s = instance;
-                if (s != null && active.get() == 0) s.shutdown();
-            });
+            if (!isEnabled(ctx)) {
+                main.post(() -> { KeepAliveService s = instance; if (s != null && active.get() == 0) s.shutdown(); });
+            }
         }
     }
 
@@ -56,23 +75,33 @@ public class KeepAliveService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Fiş yazdırma",
-                    NotificationManager.IMPORTANCE_LOW));
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "Yazıcı hazır", NotificationManager.IMPORTANCE_MIN);
+            ch.setShowBadge(false);
+            nm.createNotificationChannel(ch);
         }
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle("XPrint Fiş")
-                .setContentText("Fiş yazdırılıyor…")
+                .setContentTitle("XPrint Fiş hazır")
+                .setContentText("Diğer uygulamalardan fiş yazdırmaya hazır")
+                .setContentIntent(open)
                 .setOngoing(true)
                 .build();
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-        } else {
-            startForeground(1, n);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+            } else {
+                startForeground(1, n);
+            }
+        } catch (Exception e) {
+            stopSelf();
+            return START_NOT_STICKY;
         }
         instance = this;
-        if (active.get() <= 0) shutdown();
-        return START_NOT_STICKY;
+        boolean keep = isEnabled(this);
+        if (!keep && active.get() <= 0) { shutdown(); return START_NOT_STICKY; }
+        return keep ? START_STICKY : START_NOT_STICKY;
     }
 
     private void shutdown() {
