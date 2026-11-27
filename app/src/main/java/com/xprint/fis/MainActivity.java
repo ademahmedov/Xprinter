@@ -39,6 +39,19 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(Settings.ACTION_SETTINGS));
             }
         });
+        findViewById(R.id.btnBattery).setOnClickListener(v -> {
+            try {
+                Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                i.setData(android.net.Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            } catch (Exception e) {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            }
+        });
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        }
         findViewById(R.id.btnAdd).setOnClickListener(v -> startActivity(new Intent(this, PrinterEditActivity.class)));
         findViewById(R.id.btnScan).setOnClickListener(v -> scan());
 
@@ -73,6 +86,9 @@ public class MainActivity extends Activity {
         for (PrinterConfig c : printers) rows.add(c.name + "\n" + c.summary());
         list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, rows));
         empty.setVisibility(printers.isEmpty() ? View.VISIBLE : View.GONE);
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        findViewById(R.id.btnBattery).setVisibility(
+                pm.isIgnoringBatteryOptimizations(getPackageName()) ? View.GONE : View.VISIBLE);
     }
 
     private void scan() {

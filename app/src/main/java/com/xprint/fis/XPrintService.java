@@ -63,12 +63,21 @@ public class XPrintService extends PrintService {
 
         printExec.execute(() -> {
             File tmp = new File(getCacheDir(), "job_" + System.currentTimeMillis() + ".pdf");
+            KeepAliveService.begin(this);
+            android.os.PowerManager.WakeLock wl = ((android.os.PowerManager) getSystemService(POWER_SERVICE))
+                    .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "xprint:job");
+            wl.acquire(120_000);
             try {
                 long t0 = System.currentTimeMillis();
                 copy(pfd, tmp);
                 byte[] data = JobBuilder.pdf(cfg, tmp, copies);
                 long t1 = System.currentTimeMillis();
-                PrinterClient.send(cfg, data);
+                try {
+                    PrinterClient.send(cfg, data);
+                } catch (IOException first) {
+                    Thread.sleep(1500); // ağ yeni açıldıysa bir kez daha dene
+                    PrinterClient.send(cfg, data);
+                }
                 long t2 = System.currentTimeMillis();
                 String info = String.format(java.util.Locale.US,
                         "✔ %s: hazırlama %.1f sn, gönderme %.1f sn (%d KB)",
@@ -81,6 +90,8 @@ public class XPrintService extends PrintService {
                 String msg = e.getMessage() == null ? e.toString() : e.getMessage();
                 main.post(() -> { if (!job.isCompleted() && !job.isFailed()) job.fail(msg); });
             } finally {
+                if (wl.isHeld()) wl.release();
+                KeepAliveService.end();
                 try { pfd.close(); } catch (IOException ignored) { }
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();

@@ -26,6 +26,15 @@
         android:layout_marginTop="8dp"
         android:text="Android yazdırma ayarlarını aç (servisi etkinleştir)" />
 
+    <Button
+        android:id="@+id/btnBattery"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:backgroundTint="#E07A1F"
+        android:text="⚠ Arka planda yazdırma için pil kısıtlamasını kaldır"
+        android:textColor="#FFFFFF"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
