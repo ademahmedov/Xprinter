@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">XPrint Fiş</string>
+    <string name="service_label">XPrint Fiş (Xprinter)</string>
+    <string name="share_label">XPrint Fiş ile yazdır</string>
+    <string name="edit_title">Yazıcı ayarları</string>
+</resources>
